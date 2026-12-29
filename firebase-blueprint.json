@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "Order": {
+      "title": "Order",
+      "description": "Aura Skincare demo order used by Aria for verified lookup and cancellation.",
+      "type": "object",
+      "properties": {
+        "order_id": {
+          "type": "string",
+          "pattern": "^ORD-[0-9]{3}$",
+          "maxLength": 16
+        },
+        "customer_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "phone_last4": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$",
+          "minLength": 4,
+          "maxLength": 4
+        },
+        "item": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "value_inr": {
+          "type": "number"
+        },
+        "payment_method": {
+          "type": "string",
+          "enum": ["Prepaid", "COD"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Processing", "Shipped", "Out for Delivery", "Delivered", "Cancelled"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "days_since_delivery": {
+          "type": "number"
+        },
+        "cancelled_at": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updated_at": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "order_id",
+        "customer_name",
+        "phone_last4",
+        "item",
+        "value_inr",
+        "payment_method",
+        "status",
+        "notes",
+        "updated_at"
+      ]
+    },
+    "ManagerSettings": {
+      "title": "ManagerSettings",
+      "description": "Voice control panel settings saved across refreshes (Phase 3).",
+      "type": "object",
+      "properties": {
+        "speed": { "type": "number" },
+        "tone": {
+          "type": "string",
+          "enum": ["Friendly", "Formal", "Empathetic"]
+        },
+        "voice": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "language": {
+          "type": "string",
+          "enum": ["Auto-detect", "English", "Hindi", "Hinglish"]
+        },
+        "reply_length": {
+          "type": "string",
+          "enum": ["Short", "Detailed"]
+        },
+        "custom_instructions": { "type": "string", "maxLength": 1000 },
+        "updated_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "speed",
+        "tone",
+        "voice",
+        "language",
+        "reply_length",
+        "custom_instructions",
+        "updated_at"
+      ]
+    },
+    "CallRecord": {
+      "title": "CallRecord",
+      "description": "Completed call summary, transcript metadata, and AI quality assessment (Phases 4–5).",
+      "type": "object",
+      "properties": {
+        "call_id": {
+          "type": "string",
+          "pattern": "^CALL-[0-9]{4}$",
+          "maxLength": 16
+        },
+        "customer_intent": { "type": "string", "maxLength": 64 },
+        "order_id": { "type": "string", "maxLength": 16 },
+        "customer_verified": { "type": "boolean" },
+        "resolution_status": { "type": "string", "maxLength": 32 },
+        "handed_off_to_human": { "type": "boolean" },
+        "language": { "type": "string", "maxLength": 32 },
+        "customer_sentiment": { "type": "string", "maxLength": 32 },
+        "call_summary": { "type": "string", "maxLength": 1000 },
+        "started_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "call_id",
+        "customer_intent",
+        "customer_verified",
+        "resolution_status",
+        "handed_off_to_human",
+        "language",
+        "customer_sentiment",
+        "call_summary",
+        "started_at"
+      ]
+    },
+    "CallIndex": {
+      "title": "CallIndex",
+      "description": "Ordered index of saved call IDs and sequence counter.",
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "next_seq": { "type": "number" },
+        "updated_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ids", "next_seq", "updated_at"]
+    }
+  },
+  "firestore": {
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Mock Aura Skincare orders ORD-101 through ORD-112."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ManagerSettings" },
+      "description": "Manager control panel configuration persisted across reloads."
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallRecord" },
+      "description": "Saved voice call records and transcripts."
+    },
+    "/meta/call_index": {
+      "schema": { "$ref": "#/entities/CallIndex" },
+      "description": "Sequential CALL-xxxx ID counter and recent call index."
+    }
+  }
+}

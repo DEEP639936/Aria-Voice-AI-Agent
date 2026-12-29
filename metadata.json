@@ -1,0 +1,6 @@
+{
+  "name": "Aria — Aura Skincare Voice Support",
+  "description": "Real-time browser voice support agent for Aura Skincare powered by Gemini Live API, with live transcription and measured reply latency.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

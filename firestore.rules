@@ -1,0 +1,210 @@
+rules_version = '2';
+
+// NOTE ON DEMO ACCESS:
+// The Datastraw assessment brief explicitly requires "no customer login" so
+// evaluators can open the link, click Start Call, test ORD-101..ORD-106, and
+// click Reset demo data immediately. No real customer PII is stored here.
+// Rules still strictly enforce schema shapes, key allowlists, enum values,
+// string/number bounds, ID regexes, and forbid arbitrary deletes.
+// Before shipping with real customer data, gate reads/writes behind Auth/Admin SDK.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — deny everything unless explicitly matched below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOrderId(id) {
+      return id is string && id.size() == 7 && id.matches('^ORD-[0-9]{3}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'order_id',
+          'customer_name',
+          'phone_last4',
+          'item',
+          'value_inr',
+          'payment_method',
+          'status',
+          'notes',
+          'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'order_id',
+          'customer_name',
+          'phone_last4',
+          'item',
+          'value_inr',
+          'payment_method',
+          'status',
+          'notes',
+          'days_since_delivery',
+          'cancelled_at',
+          'updated_at'
+        ])
+        && isValidOrderId(data.order_id)
+        && data.customer_name is string && data.customer_name.size() >= 1 && data.customer_name.size() <= 120
+        && data.phone_last4 is string && data.phone_last4.size() == 4 && data.phone_last4.matches('^[0-9]{4}$')
+        && data.item is string && data.item.size() >= 1 && data.item.size() <= 160
+        && data.value_inr is number && data.value_inr >= 0 && data.value_inr <= 100000
+        && data.payment_method in ['Prepaid', 'COD']
+        && data.status in ['Processing', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled']
+        && data.notes is string && data.notes.size() <= 300
+        && (!('days_since_delivery' in data) || (data.days_since_delivery is number && data.days_since_delivery >= 0 && data.days_since_delivery <= 3650))
+        && (!('cancelled_at' in data) || (data.cancelled_at is string && data.cancelled_at.size() <= 64))
+        && data.updated_at is string && data.updated_at.size() >= 1 && data.updated_at.size() <= 64;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'speed',
+          'tone',
+          'voice',
+          'language',
+          'reply_length',
+          'custom_instructions',
+          'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'speed',
+          'tone',
+          'voice',
+          'language',
+          'reply_length',
+          'custom_instructions',
+          'updated_at'
+        ])
+        && data.speed is number && data.speed >= 0.7 && data.speed <= 1.3
+        && data.tone in ['Friendly', 'Formal', 'Empathetic']
+        && data.voice is string && data.voice.size() >= 1 && data.voice.size() <= 40
+        && data.language in ['Auto-detect', 'English', 'Hindi', 'Hinglish']
+        && data.reply_length in ['Short', 'Detailed']
+        && data.custom_instructions is string && data.custom_instructions.size() <= 1000
+        && data.updated_at is string && data.updated_at.size() >= 1 && data.updated_at.size() <= 64;
+    }
+
+    function isValidCallRecord(data) {
+      return data.keys().hasAll([
+          'call_id',
+          'customer_intent',
+          'customer_verified',
+          'resolution_status',
+          'handed_off_to_human',
+          'language',
+          'customer_sentiment',
+          'call_summary',
+          'started_at'
+        ])
+        && data.keys().hasOnly([
+          'call_id',
+          'customer_intent',
+          'order_id',
+          'customer_verified',
+          'resolution_status',
+          'tools_used',
+          'handed_off_to_human',
+          'language',
+          'customer_sentiment',
+          'voice_settings',
+          'call_summary',
+          'started_at',
+          'ended_at',
+          'duration_sec',
+          'end_reason',
+          'transcript',
+          'policy_traces',
+          'handoff_note',
+          'quality_score'
+        ])
+        && data.call_id is string && data.call_id.size() <= 20 && data.call_id.matches('^CALL-[0-9]{4}$')
+        && data.customer_intent is string && data.customer_intent.size() <= 64
+        && (!('order_id' in data) || data.order_id == null || (data.order_id is string && data.order_id.size() <= 16))
+        && data.customer_verified is bool
+        && data.resolution_status is string && data.resolution_status.size() <= 32
+        && data.handed_off_to_human is bool
+        && data.language is string && data.language.size() <= 32
+        && data.customer_sentiment is string && data.customer_sentiment.size() <= 32
+        && data.call_summary is string && data.call_summary.size() <= 1000
+        && data.started_at is string && data.started_at.size() <= 64
+        && (!('tools_used' in data) || (data.tools_used is list && data.tools_used.size() <= 50 && (data.tools_used.size() == 0 || data.tools_used[0] is string)))
+        && (!('transcript' in data) || (data.transcript is list && data.transcript.size() <= 300 && (data.transcript.size() == 0 || data.transcript[0] is map)))
+        && (!('policy_traces' in data) || (data.policy_traces is list && data.policy_traces.size() <= 100 && (data.policy_traces.size() == 0 || data.policy_traces[0] is map)));
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidOrderId(orderId);
+      allow list: if false;
+      allow create: if isValidOrderId(orderId) && isValidOrder(incoming()) && incoming().order_id == orderId;
+      allow update: if isValidOrderId(orderId) && isValidOrder(incoming()) && incoming().order_id == existing().order_id && (
+        // Action: Cancel order (only valid from Processing -> Cancelled)
+        (existing().status == 'Processing'
+          && incoming().status == 'Cancelled'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancelled_at', 'updated_at'])) ||
+        // Action: Reset demo data back to one of the twelve mock orders
+        (incoming().order_id in [
+          'ORD-101', 'ORD-102', 'ORD-103', 'ORD-104', 'ORD-105', 'ORD-106',
+          'ORD-107', 'ORD-108', 'ORD-109', 'ORD-110', 'ORD-111', 'ORD-112'
+        ]
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'customer_name',
+            'phone_last4',
+            'item',
+            'value_inr',
+            'payment_method',
+            'status',
+            'notes',
+            'days_since_delivery',
+            'cancelled_at',
+            'updated_at'
+          ]))
+      );
+      allow delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'manager';
+      allow create, update: if isValidId(settingId) && settingId == 'manager' && isValidSettings(incoming());
+      allow delete: if false;
+    }
+
+    match /calls/{callId} {
+      allow get: if isValidId(callId) && callId.matches('^CALL-[0-9]{4}$');
+      allow list: if false;
+      allow create, update: if isValidId(callId)
+        && callId.matches('^CALL-[0-9]{4}$')
+        && isValidCallRecord(incoming())
+        && incoming().call_id == callId;
+      allow delete: if false;
+    }
+
+    match /meta/call_index {
+      allow get: if true;
+      allow create, update: if incoming().keys().hasAll(['ids', 'next_seq', 'updated_at'])
+        && incoming().keys().hasOnly(['ids', 'next_seq', 'updated_at'])
+        && incoming().ids is list && incoming().ids.size() <= 100
+        && (incoming().ids.size() == 0 || incoming().ids[0] is string)
+        && incoming().next_seq is number && incoming().next_seq >= 1 && incoming().next_seq <= 100000
+        && incoming().updated_at is string && incoming().updated_at.size() <= 64;
+      allow delete: if false;
+    }
+
+    // Startup connectivity check path used by src/firebase.ts
+    match /test/connection {
+      allow get: if false;
+    }
+  }
+}
